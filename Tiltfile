@@ -4,9 +4,9 @@
 # https://github.com/opencrvs/infrastructure/blob/develop/Tiltfile
 
 # OpenCRVS core images tag:
-core_images_tag = os.getenv("OPENCRVS_CORE_IMAGE_TAG", "v2.1.3")
+core_images_tag = os.getenv("OPENCRVS_CORE_IMAGE_TAG", "201a297")
 
-core_ref = os.getenv("OPENCRVS_CORE_REF", "release/2.1.2")
+core_ref = os.getenv("OPENCRVS_CORE_REF", "develop")
 
 # Build countryconfig image in local registry (use any name and tag you want)
 countryconfig_image_name="opencrvs/ocrvs-countryconfig"
@@ -108,5 +108,8 @@ setup_opencrvs(
     countryconfig_image_name=countryconfig_image_name,
     countryconfig_image_tag=countryconfig_image_tag,
 )
+
+# Country specific customisation (e.g. uploader/mosip app), see ./tilt/custom.tilt
+include('./tilt/custom.tilt')
 
 print("✅ Tiltfile configuration loaded successfully.")
