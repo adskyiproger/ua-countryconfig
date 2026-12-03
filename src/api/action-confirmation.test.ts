@@ -8,7 +8,7 @@
  *
  * Copyright (C) The OpenCRVS Authors located at https://github.com/opencrvs/opencrvs-core/blob/master/AUTHORS.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 vi.mock('./notification/constant', async (importOriginal) => {
   const actual =
@@ -68,6 +68,7 @@ vi.mock('nanoid', () => {
 
 import fetch from 'node-fetch'
 import { SERVICE_USER_ID } from '@opencrvs/toolkit/authentication'
+import { createTestCoreKey } from '@opencrvs/toolkit/request-signing'
 import {
   informantNotificationTestData,
   userNotificationTestData
@@ -144,5 +145,69 @@ describe('Action confirmation requests are only accepted from core', () => {
     })
 
     expect(response.statusCode).not.toBe(403)
+  })
+})
+
+/*
+ * Core (events, auth and the data-seed job) signs its reads of country config
+ * and sends no token, so these routes must accept core's signature and nothing
+ * else. `/config/users` carries the initial users' passwords.
+ */
+describe('Configuration reads are only served to core', () => {
+  const coreKey = createTestCoreKey()
+  const CONFIG_ROUTES = [
+    '/config/application',
+    '/config/workqueues',
+    '/config/locations',
+    '/config/roles',
+    '/config/users',
+    '/config/events',
+    '/certificates'
+  ]
+  let server: any
+
+  beforeEach(async () => {
+    // Serve the test key as auth's key list before the server starts.
+    vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(coreKey.jwks))
+    )
+    server = await createServer()
+  })
+
+  afterEach(() => {
+    vi.mocked(global.fetch).mockRestore()
+  })
+
+  it.each(CONFIG_ROUTES)('serves %s to a request core signed', async (url) => {
+    const response = await server.server.inject(coreKey.request('GET', url))
+
+    expect(response.statusCode).toBe(200)
+  })
+
+  it.each(CONFIG_ROUTES)('rejects an unsigned request to %s', async (url) => {
+    const response = await server.server.inject({ method: 'GET', url })
+
+    expect(response.statusCode).toBe(403)
+  })
+
+  it.each(CONFIG_ROUTES)(
+    'rejects a request to %s with a user token',
+    async (url) => {
+      const response = await server.server.inject({
+        method: 'GET',
+        url,
+        headers: { Authorization: 'Bearer registrar.access.token' }
+      })
+
+      expect(response.statusCode).toBe(403)
+    }
+  )
+
+  it('rejects a request signed by a key core does not publish', async () => {
+    const response = await server.server.inject(
+      createTestCoreKey().request('GET', '/config/users')
+    )
+
+    expect(response.statusCode).toBe(403)
   })
 })
